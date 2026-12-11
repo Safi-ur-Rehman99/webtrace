@@ -204,13 +204,25 @@ def draw(screen, points):
 def main():
     window = tk.Tk()
     window.title("Spider-Man Drawing")
-    window.resizable(False, False)
 
-    width = min(800, int(window.winfo_screenwidth() * 0.9))
-    height = min(1000, int(window.winfo_screenheight() * 0.85))
+    screen_width = window.winfo_screenwidth()
+    screen_height = window.winfo_screenheight()
+    width = min(800, int(screen_width * 0.9))
+    height = min(1000, int(screen_height * 0.85))
     canvas = tk.Canvas(window, width=width, height=height, highlightthickness=0)
-    canvas.pack()
+    canvas.pack(fill="both", expand=True)
     screen = turtle.TurtleScreen(canvas)
+
+    def center_canvas(event):
+        left, top = -(event.width // 2), -(event.height // 2)
+        canvas.configure(scrollregion=(left, top, left + event.width, top + event.height))
+
+    canvas.bind("<Configure>", center_canvas)
+    if window.tk.call("tk", "windowingsystem") == "win32":
+        window.state("zoomed")
+    else:
+        window.geometry(f"{int(screen_width * 0.9)}x{int(screen_height * 0.9)}")
+
     screen.bgcolor("white")
     screen.tracer(0)
 
