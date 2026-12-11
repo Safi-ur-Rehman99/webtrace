@@ -113,6 +113,41 @@ OUTLINE = (
 )
 
 
+def interpolate(start, end, fraction):
+    x, y = start
+    end_x, end_y = end
+    return x + fraction * (end_x - x), y + fraction * (end_y - y)
+
+
+def smooth_outline(points):
+    """Round the corners while preserving the thin web and the starting tip."""
+    rounded = [points[0]]
+    for previous, corner, following in zip(points, points[1:], points[2:]):
+        # Coordinates are at twice the reference scale. Round each corner over
+        # at most 1.5 reference pixels, and use less on short segments.
+        incoming = interpolate(corner, previous, min(1 / 3, 3 / dist(corner, previous)))
+        outgoing = interpolate(corner, following, min(1 / 3, 3 / dist(corner, following)))
+
+        for fraction in (0, 1 / 3, 2 / 3, 1):
+            start = interpolate(incoming, corner, fraction)
+            end = interpolate(corner, outgoing, fraction)
+            rounded.append(interpolate(start, end, fraction))
+
+    rounded.append(points[-1])
+    return rounded
+
+
+def pen_progress(elapsed_fraction):
+    """Ease in and out while keeping a steady speed through most of the trace."""
+    ramp = 0.04
+    ramp_distance = 2 * ramp * (1 - ramp)
+    if elapsed_fraction < ramp:
+        return elapsed_fraction ** 2 / ramp_distance
+    if elapsed_fraction > 1 - ramp:
+        return 1 - (1 - elapsed_fraction) ** 2 / ramp_distance
+    return (elapsed_fraction - ramp / 2) / (1 - ramp)
+
+
 def draw(screen, points):
     pen = turtle.RawTurtle(screen, visible=False)
     pen.speed(0)
@@ -132,8 +167,8 @@ def draw(screen, points):
 
     def advance():
         nonlocal next_vertex
-        progress = min((perf_counter() - started_at) / DRAW_SECONDS, 1.0)
-        target = progress * distances[-1]
+        elapsed_fraction = min((perf_counter() - started_at) / DRAW_SECONDS, 1.0)
+        target = pen_progress(elapsed_fraction) * distances[-1]
 
         while next_vertex < len(points) and distances[next_vertex] <= target:
             pen.goto(points[next_vertex])
@@ -143,9 +178,7 @@ def draw(screen, points):
             previous = next_vertex - 1
             segment = distances[next_vertex] - distances[previous]
             fraction = (target - distances[previous]) / segment
-            x, y = points[previous]
-            end_x, end_y = points[next_vertex]
-            pen.goto(x + fraction * (end_x - x), y + fraction * (end_y - y))
+            pen.goto(interpolate(points[previous], points[next_vertex], fraction))
             screen.update()
             screen.ontimer(advance, FRAME_MS)
         else:
@@ -179,7 +212,7 @@ def main():
     art_width = max(x for x, _ in OUTLINE) - min(x for x, _ in OUTLINE)
     art_height = max(y for _, y in OUTLINE) - min(y for _, y in OUTLINE)
     scale = min(0.9 * width / art_width, 0.94 * height / art_height)
-    points = [(x * scale, -y * scale) for x, y in OUTLINE]
+    points = [(x * scale, -y * scale) for x, y in smooth_outline(OUTLINE)]
     draw(screen, points)
     window.mainloop()
 
